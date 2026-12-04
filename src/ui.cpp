@@ -15119,7 +15119,7 @@ std::vector<Row> NSWHomeRows() {
             return out;
         };
         auto edit = [](bool keyboard) {
-            const std::wstring title = LangText(keyboard ? L"Keyboard shortcut" : L"Controller shortcut");
+            const std::wstring title = LangText(keyboard ? L"Keyboard HOME shortcut" : L"Controller HOME shortcut");
             Pick(title, {LangText(L"Capture combination"), LangText(L"Off")}, 0, [keyboard](int choice) {
                 if (choice == 0) {
                     BeginHomeShortcutCapture(keyboard);
@@ -15132,8 +15132,12 @@ std::vector<Row> NSWHomeRows() {
                 }
             });
         };
-        rows.push_back(ValRow(LangText(L"Keyboard shortcut"), keyboardValue(), [edit] { edit(true); }));
-        rows.push_back(ValRow(LangText(L"Controller shortcut"), gamepadValue(), [edit] { edit(false); }));
+        Row keyboard = ValRow(LangText(L"Keyboard HOME shortcut"), keyboardValue(), [edit] { edit(true); });
+        keyboard.note = LangText(L"Keyboard HOME shortcut description");
+        rows.push_back(std::move(keyboard));
+        Row controller = ValRow(LangText(L"Controller HOME shortcut"), gamepadValue(), [edit] { edit(false); });
+        controller.note = LangText(L"Controller HOME shortcut description");
+        rows.push_back(std::move(controller));
     }
 #endif
     if (!OnAndroid()) { // [android] always full screen, on the one display: neither row
