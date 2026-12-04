@@ -15119,7 +15119,7 @@ std::vector<Row> NSWHomeRows() {
             return out;
         };
         auto edit = [](bool keyboard) {
-            const std::wstring title = LangText(keyboard ? L"Keyboard HOME shortcut" : L"Controller HOME shortcut");
+            const std::wstring title = LangText(keyboard ? L"Atajo de teclado para HOME" : L"Atajo del mando para HOME");
             Pick(title, {LangText(L"Capture combination"), LangText(L"Off")}, 0, [keyboard](int choice) {
                 if (choice == 0) {
                     BeginHomeShortcutCapture(keyboard);
@@ -15132,11 +15132,11 @@ std::vector<Row> NSWHomeRows() {
                 }
             });
         };
-        Row keyboard = ValRow(LangText(L"Keyboard HOME shortcut"), keyboardValue(), [edit] { edit(true); });
-        keyboard.note = LangText(L"Keyboard HOME shortcut description");
+        Row keyboard = ValRow(LangText(L"Atajo de teclado para HOME"), keyboardValue(), [edit] { edit(true); });
+        keyboard.note = LangText(L"Opcional: configura otra combinación de teclas para volver a HOME mientras se ejecuta un juego. La tecla HOME sigue funcionando por separado.");
         rows.push_back(std::move(keyboard));
-        Row controller = ValRow(LangText(L"Controller HOME shortcut"), gamepadValue(), [edit] { edit(false); });
-        controller.note = LangText(L"Controller HOME shortcut description");
+        Row controller = ValRow(LangText(L"Atajo del mando para HOME"), gamepadValue(), [edit] { edit(false); });
+        controller.note = LangText(L"Configura una combinación de botones del mando para volver a HOME durante un juego. Úsala si el mando no tiene botón HOME o si HOME/Guide no funciona.");
         rows.push_back(std::move(controller));
     }
 #endif
