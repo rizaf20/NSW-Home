@@ -1336,6 +1336,8 @@ struct Hint {
     Btn btn;
 };
 
+std::wstring RemappedButtonName(Btn action, const wchar_t* fallback);
+wchar_t PromptSymbol(const std::wstring& glyph);
 void OnButtonImpl(Btn b);
 
 // ---- footer layout dump (tools/footer_test.sh, issue #18) ----
@@ -1480,9 +1482,11 @@ float DrawHints(const std::vector<Hint>& hints, float a, bool clickable, float l
     float x = 1215 + Px(2) + SideRoom(); // (on the screen's right edge, however wide)
     float textTotal = 0;
     std::vector<std::wstring> labels, shown;
+    std::vector<std::wstring> glyphs;
     for (const Hint& h : hints) {
         labels.push_back(h.label);
         textTotal += TextWidth(h.label, 23.4f);
+        glyphs.push_back(RemappedButtonName(h.btn, h.glyph));
     }
     const float fixedTotal = hints.empty() ? 0.0f : hints.size() * (33.5f - 11.5f + Px(61.5f)) - (Px(61.5f) - 11.5f);
     const float size = FitLabels(labels, 23.4f, fixedTotal, x - leftEdge, shown);
@@ -1494,14 +1498,14 @@ float DrawHints(const std::vector<Hint>& hints, float a, bool clickable, float l
         const std::wstring& label = shown[k] == LangText(it->label) ? it->label : shown[k];
         float tw = TextWidth(label, size);
         float left = x - tw - 33.5f;
-        FootPut(left, x, std::wstring(it->glyph) + L" " + shown[k]);
+        const std::wstring& glyph = glyphs[k];
+        FootPut(left, x, glyph + L" " + shown[k]);
         footLeft = (std::min)(footLeft, left);
         Text(label, x - tw, 660 + (23.4f - size) * 0.5f, tw + 4, 40, size, alpha(T.text, a));
         // Filled button glyphs from the console's symbol font when it is
         // available: U+E0E0.. are A B X Y, U+E0EF/E0F0 are plus and minus.
-        wchar_t g = it->glyph[0];
-        wchar_t sym = g == L'A' ? 0xE0E0 : g == L'B' ? 0xE0E1 : g == L'X' ? 0xE0E2 : g == L'Y' ? 0xE0E3
-                    : g == L'+' ? 0xE0EF : g == L'-' ? 0xE0F0 : 0;
+        const wchar_t sym = PromptSymbol(glyph);
+        const wchar_t g = glyph.empty() ? L' ' : glyph[0];
         // (The plus disc sits a pixel lower than the lettered ones there.)
         if (!sym || !Symbol(sym, left + 11.5f, 673.4f + (g == L'+' ? Px(1) : 0.0f), 24.45f, alpha(T.text, a))) {
             Circle(left + 11.5f, 680, 11.4f, alpha(T.text, a));
@@ -1509,7 +1513,7 @@ float DrawHints(const std::vector<Hint>& hints, float a, bool clickable, float l
                 Rect(left + 5.5f, 678.7f, 12, 2.6f, alpha(T.bg, a));
                 Rect(left + 10.2f, 674, 2.6f, 12, alpha(T.bg, a));
             } else {
-                Text(it->glyph, left - 0.5f, 668.5f, 24, 24, 16, alpha(T.bg, a), Center, 700);
+                Text(glyph, left - 0.5f, 668.5f, 24, 24, 16, alpha(T.bg, a), Center, 700);
             }
         }
         if (clickable) {
@@ -4321,9 +4325,10 @@ void DrawHome(float dt) {
                 // while the title and ring are away and goes with the game.
                 Color blue = T.title;
                 // (w5 32.9 s: the disc covers pixel rows 711 to 745, columns from 176.)
-                if (!Symbol(0xE0E3, x + 23.0f, tileY + 279.2f, 24.45f, blue)) {
+                const std::wstring glyph = RemappedButtonName(Btn::Y, L"Y");
+                if (!Symbol(PromptSymbol(glyph), x + 23.0f, tileY + 279.2f, 24.45f, blue)) {
                     Circle(x + 23.3f, tileY + 285.3f, 11, blue);
-                    Text(L"Y", x + 11.3f, tileY + 273.3f, 24, 24, 15, T.bg, Center, 700);
+                    Text(glyph, x + 11.3f, tileY + 273.3f, 24, 24, 15, T.bg, Center, 700);
                 }
                 Text(L"Cambiar de usuario", x + 42.7f, tileY + 265.3f, 320, 40, 22.9f, blue);
             }
@@ -11210,6 +11215,39 @@ const wchar_t* const kActionName[pads::kActions] = {L"Arriba",          L"Abajo"
                                                     L"Opciones (+)",    L"Función de −",   L"Página anterior (L)", L"Página siguiente (R)",
                                                     L"Menú HOME",       L"Captura de pantalla"};
 
+std::wstring RemappedButtonName(Btn action, const wchar_t* fallback) {
+    int actionIndex = -1;
+    switch (action) {
+    case Btn::Up: actionIndex = 0; break;
+    case Btn::Down: actionIndex = 1; break;
+    case Btn::Left: actionIndex = 2; break;
+    case Btn::Right: actionIndex = 3; break;
+    case Btn::A: actionIndex = 4; break;
+    case Btn::B: actionIndex = 5; break;
+    case Btn::X: actionIndex = 6; break;
+    case Btn::Y: actionIndex = 7; break;
+    case Btn::Plus: actionIndex = 8; break;
+    case Btn::Minus: actionIndex = 9; break;
+    case Btn::L: actionIndex = 10; break;
+    case Btn::R: actionIndex = 11; break;
+    case Btn::Home: actionIndex = 12; break;
+    }
+    if (actionIndex < 0 || (!pads::Reads() && !pads::DebugFaking())) return fallback;
+    int map[pads::kActions];
+    pads::GetRemap(map);
+    return kButtonName[map[actionIndex]];
+}
+
+wchar_t PromptSymbol(const std::wstring& glyph) {
+    if (glyph == L"A") return 0xE0E0;
+    if (glyph == L"B") return 0xE0E1;
+    if (glyph == L"X") return 0xE0E2;
+    if (glyph == L"Y") return 0xE0E3;
+    if (glyph == L"+") return 0xE0EF;
+    if (glyph == L"−" || glyph == L"-") return 0xE0F0;
+    return 0;
+}
+
 // A button of a pad as a lozenge with its name: filled while it is held.
 void PadChip(const wchar_t* label, float x, float y, float w, float h, bool on, bool marked = false) {
     Theme T = Th();
@@ -16926,25 +16964,25 @@ void DrawViewer() {
     // Deleting is only offered for NSW-Home's own files.
     const bool own = shotSel < static_cast<int>(shotTag.size()) && !shotTag[shotSel].empty();
     struct VHint {
-        wchar_t sym;
-        const wchar_t* letter;
+        const wchar_t* fallback;
         const wchar_t* label;
         Btn btn;
     };
-    const VHint hints[3] = {{0xE0E1, L"B", L"Atrás", Btn::B}, {0xE0E3, L"Y", L"Mostrar en la carpeta", Btn::Y},
-                            {0xE0E2, L"X", L"Borrar", Btn::X}};
+    const VHint hints[3] = {{L"B", L"Atrás", Btn::B}, {L"Y", L"Mostrar en la carpeta", Btn::Y},
+                            {L"X", L"Borrar", Btn::X}};
     float x = 1232 + SideRoom();
     float hintsW = 0;
     for (int i = 0; i < (own ? 3 : 2); i++) hintsW += TextWidth(hints[i].label, 19.8f) + 56;
     FootGroup(48 + ScreenL(), x, hintsW + (std::min)(620.0f, TextWidth(info, 19.8f)), x - (48 + ScreenL()));
     for (int i = 0; i < (own ? 3 : 2); i++) {
         const float tw = TextWidth(hints[i].label, 19.8f), left = x - tw - 30;
+        const std::wstring glyph = RemappedButtonName(hints[i].btn, hints[i].fallback);
         FootPut(left, x, LangText(hints[i].label));
         footLeft = left;
         Text(hints[i].label, x - tw, 660, tw + 4, 60, 19.8f, ink);
-        if (!Symbol(hints[i].sym, left + 10, 684.5f, 21.0f, ink)) {
+        if (!Symbol(PromptSymbol(glyph), left + 10, 684.5f, 21.0f, ink)) {
             Circle(left + 10, 690, 10, ink);
-            Text(hints[i].letter, left - 2, 678, 24, 24, 14, rgb(0x000000, a), Center, 700);
+            Text(glyph, left - 2, 678, 24, 24, 14, rgb(0x000000, a), Center, 700);
         }
         const Btn b = hints[i].btn;
         HitPlain();
@@ -18999,17 +19037,17 @@ bool AvatarFrameWheel(float delta) {
 }
 
 // A button as the footer draws it, for the right-hand column's list.
-void AvatarFrameGlyph(wchar_t g, float cx, float cy, Color ink, Color hole) {
-    if (g == L'L' || g == L'R') {
+void AvatarFrameGlyph(const std::wstring& g, float cx, float cy, Color ink, Color hole) {
+    if (g == L"L" || g == L"R") {
         RRect(cx - 17, cy - 11, 34, 22, 11, ink);
-        Text(std::wstring(1, g), cx - 17, cy - 12, 34, 24, 15, hole, Center, 700);
+        Text(g, cx - 17, cy - 12, 34, 24, 15, hole, Center, 700);
         return;
     }
-    const wchar_t sym = g == L'X' ? 0xE0E2 : g == L'Y' ? 0xE0E3 : g == L'-' ? 0xE0F0 : 0;
+    const wchar_t sym = PromptSymbol(g);
     if (sym && Symbol(sym, cx, cy - 6.6f, 24.45f, ink)) return;
     Circle(cx, cy, 11.4f, ink);
-    if (g == L'-') Rect(cx - 6, cy - 1.3f, 12, 2.6f, hole);
-    else Text(std::wstring(1, g), cx - 12, cy - 11.5f, 24, 24, 16, hole, Center, 700);
+    if (g == L"−" || g == L"-") Rect(cx - 6, cy - 1.3f, 12, 2.6f, hole);
+    else Text(g, cx - 12, cy - 11.5f, 24, 24, 16, hole, Center, 700);
 }
 
 void DrawAvatarFrame(float dt) {
@@ -19071,20 +19109,20 @@ void DrawAvatarFrame(float dt) {
 
     static const struct {
         const wchar_t* label;
-        wchar_t glyph;
+        const wchar_t* fallback;
         Btn btn;
-    } rows[] = {{L"Girar a la izquierda", L'Y', Btn::Y},
-                {L"Girar a la derecha", L'X', Btn::X},
-                {L"Acercar", L'R', Btn::R},
-                {L"Alejar", L'L', Btn::L},
-                {L"Restablecer", L'-', Btn::Minus}};
+    } rows[] = {{L"Girar a la izquierda", L"Y", Btn::Y},
+                {L"Girar a la derecha", L"X", Btn::X},
+                {L"Acercar", L"R", Btn::R},
+                {L"Alejar", L"L", Btn::L},
+                {L"Restablecer", L"−", Btn::Minus}};
     const float rh = 46, ry0 = 394;
     int i = 0;
     for (const auto& r : rows) {
         const float ry = ry0 + rh * i++;
         Line(kAfPx, ry + 0.5f, kAfPx + kAfPw, ry + 0.5f, T.sep, 1);
         Text(r.label, kAfPx + 16, ry, kAfPw - 80, rh, 20, T.text);
-        AvatarFrameGlyph(r.glyph, kAfPx + kAfPw - 30, ry + rh / 2, T.text, T.bg);
+        AvatarFrameGlyph(RemappedButtonName(r.btn, r.fallback), kAfPx + kAfPw - 30, ry + rh / 2, T.text, T.bg);
         const Btn b = r.btn;
         AddHit(kAfPx, ry, kAfPw, rh, [b] { OnButtonImpl(b); });
     }
@@ -20611,8 +20649,11 @@ bool OskShown() {
 std::wstring EntryHint() {
     std::wstring what = entry.numeric ? L"Escribe números con el teclado." : L"Escribe con el teclado.";
     if (OnAndroid()) return what + L"  Intro: aceptar  ·  Atrás: cancelar"; // [android]
-    if (OskShown()) return L"Intro o +: aceptar  ·  Esc o B: cancelar";
-    if (entry.pad) return what + L"  Intro o A: aceptar  ·  Esc o B: cancelar";
+    if (OskShown())
+        return L"Intro o " + RemappedButtonName(Btn::Plus, L"+") + L": aceptar  ·  Esc o " + RemappedButtonName(Btn::B, L"B") + L": cancelar";
+    if (entry.pad)
+        return what + L"  Intro o " + RemappedButtonName(Btn::A, L"A") + L": aceptar  ·  Esc o " +
+               RemappedButtonName(Btn::B, L"B") + L": cancelar";
     return what + L"  Intro: aceptar  ·  Esc: cancelar";
 }
 
@@ -20848,20 +20889,20 @@ bool EntryButton(Btn b) {
 
 // A button's mark on a key: a disc with its letter (a plus for +), or for the
 // shoulder buttons a rounded bar.
-void OskButtonMark(wchar_t g, float cx, float cy, Color disc, Color ink) {
+void OskButtonMark(const std::wstring& g, float cx, float cy, Color disc, Color ink) {
     const float r = 8.5f;
-    if (g == L'L' || g == L'R') {
+    if (g == L"L" || g == L"R") {
         RRect(cx - 11, cy - 7, 22, 14, 5, disc);
-        Text(std::wstring(1, g), cx - 11, cy - 7, 22, 14, 11.5f, ink, Center, 700);
+        Text(g, cx - 11, cy - 7, 22, 14, 11.5f, ink, Center, 700);
         return;
     }
     Circle(cx, cy, r, disc);
-    if (g == L'+') {
+    if (g == L"+") {
         Rect(cx - 4.5f, cy - 0.9f, 9, 1.8f, ink);
         Rect(cx - 0.9f, cy - 4.5f, 1.8f, 9, ink);
         return;
     }
-    Text(std::wstring(1, g), cx - r, cy - r, 2 * r, 2 * r, 11.5f, ink, Center, 700);
+    Text(g, cx - r, cy - r, 2 * r, 2 * r, 11.5f, ink, Center, 700);
 }
 
 struct OskLook {
@@ -20886,14 +20927,14 @@ void DrawOsk(float x, float y, float w, float kh, float gap, float radius, const
             const bool action = k.act != OskAct::Char;
             RRect(kx, ky, kw, kh, radius, action ? L.action : L.key);
             // The pad's button for the same, at the key's right-hand end.
-            wchar_t mark = 0;
+            std::wstring mark;
             switch (k.act) {
-            case OskAct::Erase: mark = L'Y'; break;
-            case OskAct::Shift: mark = L'L'; break;
-            case OskAct::Page: mark = L'R'; break;
-            case OskAct::Space: mark = L'X'; break;
-            case OskAct::Cancel: mark = L'B'; break;
-            case OskAct::Accept: mark = L'+'; break;
+            case OskAct::Erase: mark = RemappedButtonName(Btn::Y, L"Y"); break;
+            case OskAct::Shift: mark = RemappedButtonName(Btn::L, L"L"); break;
+            case OskAct::Page: mark = RemappedButtonName(Btn::R, L"R"); break;
+            case OskAct::Space: mark = RemappedButtonName(Btn::X, L"X"); break;
+            case OskAct::Cancel: mark = RemappedButtonName(Btn::B, L"B"); break;
+            case OskAct::Accept: mark = RemappedButtonName(Btn::Plus, L"+"); break;
             default: break;
             }
             const bool wide = kw > 90;
@@ -20952,7 +20993,7 @@ void DrawOsk(float x, float y, float w, float kh, float gap, float radius, const
             case OskAct::Cancel: Text(L"Cancelar", lx, ky, lw, kh, fit(L"Cancelar", 19, 400), L.text, Center); break;
             case OskAct::Accept: Text(L"Aceptar", lx, ky, lw, kh, fit(L"Aceptar", 19, 600), L.accent, Center, 600); break;
             }
-            if (mark) OskButtonMark(mark, markX, markY, L.mark, L.markInk);
+            if (!mark.empty()) OskButtonMark(mark, markX, markY, L.mark, L.markInk);
             if (focused) {
                 if (S2()) Cursor(kx - 4, ky - 4, kw + 8, kh + 8, radius + 4);
                 else Cursor(kx - 4, ky - 4, kw + 8, kh + 8, radius + 2);
