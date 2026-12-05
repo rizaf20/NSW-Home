@@ -25,6 +25,7 @@
 #include "yuzucfg.h"
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -1338,6 +1339,8 @@ struct Hint {
 
 std::wstring RemappedButtonName(Btn action, const wchar_t* fallback);
 wchar_t PromptSymbol(const std::wstring& glyph);
+std::wstring PromptDisplayName(const std::wstring& glyph);
+bool DrawXboxPrompt(const std::wstring& glyph, float cx, float cy, float size, Color ink, Color hole);
 void OnButtonImpl(Btn b);
 
 // ---- footer layout dump (tools/footer_test.sh, issue #18) ----
@@ -1499,7 +1502,7 @@ float DrawHints(const std::vector<Hint>& hints, float a, bool clickable, float l
         float tw = TextWidth(label, size);
         float left = x - tw - 33.5f;
         const std::wstring& glyph = glyphs[k];
-        FootPut(left, x, glyph + L" " + shown[k]);
+        FootPut(left, x, PromptDisplayName(glyph) + L" " + shown[k]);
         footLeft = (std::min)(footLeft, left);
         Text(label, x - tw, 660 + (23.4f - size) * 0.5f, tw + 4, 40, size, alpha(T.text, a));
         // Filled button glyphs from the console's symbol font when it is
@@ -1507,7 +1510,8 @@ float DrawHints(const std::vector<Hint>& hints, float a, bool clickable, float l
         const wchar_t sym = PromptSymbol(glyph);
         const wchar_t g = glyph.empty() ? L' ' : glyph[0];
         // (The plus disc sits a pixel lower than the lettered ones there.)
-        if (!sym || !Symbol(sym, left + 11.5f, 673.4f + (g == L'+' ? Px(1) : 0.0f), 24.45f, alpha(T.text, a))) {
+        if (!DrawXboxPrompt(glyph, left + 11.5f, 680, 24.45f, alpha(T.text, a), alpha(T.bg, a)) &&
+            (!sym || !Symbol(sym, left + 11.5f, 673.4f + (g == L'+' ? Px(1) : 0.0f), 24.45f, alpha(T.text, a)))) {
             Circle(left + 11.5f, 680, 11.4f, alpha(T.text, a));
             if (g == L'+') {
                 Rect(left + 5.5f, 678.7f, 12, 2.6f, alpha(T.bg, a));
@@ -4326,7 +4330,8 @@ void DrawHome(float dt) {
                 Color blue = T.title;
                 // (w5 32.9 s: the disc covers pixel rows 711 to 745, columns from 176.)
                 const std::wstring glyph = RemappedButtonName(Btn::Y, L"Y");
-                if (!Symbol(PromptSymbol(glyph), x + 23.0f, tileY + 279.2f, 24.45f, blue)) {
+                if (!DrawXboxPrompt(glyph, x + 23.0f, tileY + 285.3f, 24.45f, blue, T.bg) &&
+                    !Symbol(PromptSymbol(glyph), x + 23.0f, tileY + 279.2f, 24.45f, blue)) {
                     Circle(x + 23.3f, tileY + 285.3f, 11, blue);
                     Text(glyph, x + 11.3f, tileY + 273.3f, 24, 24, 15, T.bg, Center, 700);
                 }
@@ -11248,6 +11253,76 @@ wchar_t PromptSymbol(const std::wstring& glyph) {
     return 0;
 }
 
+bool XboxPromptStyle() {
+    static std::chrono::steady_clock::time_point refresh{};
+    static bool xbox = false;
+    const auto tick = std::chrono::steady_clock::now();
+    if (tick >= refresh) {
+        const std::string active = pads::Active();
+        const std::vector<pads::Pad> connected = pads::List();
+        xbox = false;
+        if (!active.empty()) {
+            for (const pads::Pad& pad : connected) {
+                if (pad.id != active) continue;
+                xbox = pad.kind == pads::Kind::Xbox;
+                refresh = tick + std::chrono::milliseconds(150);
+                return xbox;
+            }
+        }
+        for (const pads::Pad& pad : connected) {
+            if (pad.kind == pads::Kind::Keyboard) continue;
+            xbox = pad.kind == pads::Kind::Xbox;
+            break;
+        }
+        refresh = tick + std::chrono::milliseconds(150);
+    }
+    return xbox;
+}
+
+std::wstring PromptDisplayName(const std::wstring& glyph) {
+    if (!XboxPromptStyle()) return glyph;
+    if (glyph == L"L") return L"LB";
+    if (glyph == L"R") return L"RB";
+    if (glyph == L"ZL") return L"LT";
+    if (glyph == L"ZR") return L"RT";
+    if (glyph == L"Palanca L") return L"LS";
+    if (glyph == L"Palanca R") return L"RS";
+    if (glyph == L"+") return L"Menú";
+    if (glyph == L"−" || glyph == L"-") return L"Vista";
+    return glyph;
+}
+
+bool DrawXboxPrompt(const std::wstring& glyph, float cx, float cy, float size, Color ink, Color hole) {
+    if (!XboxPromptStyle()) return false;
+    const float s = size / 24.45f;
+    if (glyph == L"Palanca L" || glyph == L"Palanca R") {
+        Circle(cx, cy, size * 0.466f, ink);
+        Text(glyph == L"Palanca L" ? L"LS" : L"RS", cx - size * 0.4f, cy - size * 0.4f, size * 0.8f,
+             size * 0.8f, 10.5f * s, hole, Center, 700);
+        return true;
+    }
+    if (glyph == L"L" || glyph == L"R" || glyph == L"ZL" || glyph == L"ZR") {
+        const wchar_t* label = glyph == L"L" ? L"LB" : glyph == L"R" ? L"RB" : glyph == L"ZL" ? L"LT" : L"RT";
+        const float w = size * 1.35f, h = size * 0.68f;
+        RRect(cx - w / 2, cy - h / 2, w, h, h / 2, ink);
+        Text(label, cx - w / 2, cy - h / 2, w, h, 11.5f * s, hole, Center, 700);
+        return true;
+    }
+    if (glyph == L"+" || glyph == L"−" || glyph == L"-") {
+        Circle(cx, cy, size * 0.466f, ink);
+        if (glyph == L"+") {
+            for (int i = -1; i <= 1; i++)
+                Line(cx - (i == 0 ? 6.0f : 4.5f) * s, cy + i * 4.1f * s,
+                     cx + (i == 0 ? 6.0f : 4.5f) * s, cy + i * 4.1f * s, hole, 1.8f * s);
+        } else {
+            RRectStroke(cx - 6.2f * s, cy - 4.0f * s, 8.0f * s, 6.5f * s, 1.0f * s, hole, 1.6f * s);
+            RRectStroke(cx - 1.8f * s, cy - 0.5f * s, 8.0f * s, 6.5f * s, 1.0f * s, hole, 1.6f * s);
+        }
+        return true;
+    }
+    return false;
+}
+
 // A button of a pad as a lozenge with its name: filled while it is held.
 void PadChip(const wchar_t* label, float x, float y, float w, float h, bool on, bool marked = false) {
     Theme T = Th();
@@ -16980,7 +17055,8 @@ void DrawViewer() {
         FootPut(left, x, LangText(hints[i].label));
         footLeft = left;
         Text(hints[i].label, x - tw, 660, tw + 4, 60, 19.8f, ink);
-        if (!Symbol(PromptSymbol(glyph), left + 10, 684.5f, 21.0f, ink)) {
+        if (!DrawXboxPrompt(glyph, left + 10, 690, 21.0f, ink, rgb(0x000000, a)) &&
+            !Symbol(PromptSymbol(glyph), left + 10, 684.5f, 21.0f, ink)) {
             Circle(left + 10, 690, 10, ink);
             Text(glyph, left - 2, 678, 24, 24, 14, rgb(0x000000, a), Center, 700);
         }
@@ -19038,6 +19114,7 @@ bool AvatarFrameWheel(float delta) {
 
 // A button as the footer draws it, for the right-hand column's list.
 void AvatarFrameGlyph(const std::wstring& g, float cx, float cy, Color ink, Color hole) {
+    if (DrawXboxPrompt(g, cx, cy, 24.45f, ink, hole)) return;
     if (g == L"L" || g == L"R") {
         RRect(cx - 17, cy - 11, 34, 22, 11, ink);
         Text(g, cx - 17, cy - 12, 34, 24, 15, hole, Center, 700);
@@ -20648,13 +20725,14 @@ bool OskShown() {
 // entry do.)
 std::wstring EntryHint() {
     std::wstring what = entry.numeric ? L"Escribe números con el teclado." : L"Escribe con el teclado.";
-    if (OnAndroid()) return what + L"  Intro: aceptar  ·  Atrás: cancelar"; // [android]
+    if (OnAndroid()) return LangText(what + L"  Intro: aceptar  ·  Atrás: cancelar"); // [android]
     if (OskShown())
-        return L"Intro o " + RemappedButtonName(Btn::Plus, L"+") + L": aceptar  ·  Esc o " + RemappedButtonName(Btn::B, L"B") + L": cancelar";
+        return LangText(L"Intro o " + PromptDisplayName(RemappedButtonName(Btn::Plus, L"+")) + L": aceptar  ·  Esc o " +
+                        PromptDisplayName(RemappedButtonName(Btn::B, L"B")) + L": cancelar");
     if (entry.pad)
-        return what + L"  Intro o " + RemappedButtonName(Btn::A, L"A") + L": aceptar  ·  Esc o " +
-               RemappedButtonName(Btn::B, L"B") + L": cancelar";
-    return what + L"  Intro: aceptar  ·  Esc: cancelar";
+        return LangText(what + L"  Intro o " + PromptDisplayName(RemappedButtonName(Btn::A, L"A")) +
+                        L": aceptar  ·  Esc o " + PromptDisplayName(RemappedButtonName(Btn::B, L"B")) + L": cancelar");
+    return LangText(what + L"  Intro: aceptar  ·  Esc: cancelar");
 }
 
 // Enter / A, Esc / B. A text shorter than the game allows is not taken.
@@ -20891,6 +20969,7 @@ bool EntryButton(Btn b) {
 // shoulder buttons a rounded bar.
 void OskButtonMark(const std::wstring& g, float cx, float cy, Color disc, Color ink) {
     const float r = 8.5f;
+    if (DrawXboxPrompt(g, cx, cy, 17.0f, disc, ink)) return;
     if (g == L"L" || g == L"R") {
         RRect(cx - 11, cy - 7, 22, 14, 5, disc);
         Text(g, cx - 11, cy - 7, 22, 14, 11.5f, ink, Center, 700);
