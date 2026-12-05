@@ -20570,6 +20570,8 @@ void DialogButton(Btn b) {
 // colours and entrance. It has no exit of its own: it is closed from outside
 // this code and is simply no longer drawn.
 double entryAt = -1, entrySeen = -1; // when this showing began; the last frame it was drawn
+// Don't restart the entrance fade on ordinary frame-time spikes.
+constexpr double kEntryRestartGap = 0.25;
 
 // ---- in-game text entry (a game's software keyboard; see OnEmulatorText) ----
 
@@ -20981,7 +20983,7 @@ float OskHeight(float kh, float gap) {
 void DrawEntry() {
     Theme T = Th();
     if (S2()) {
-        if (entrySeen < 0 || now - entrySeen > 1.5 / 60.0) entryAt = now - 1 / 60.0;
+        if (entrySeen < 0 || now - entrySeen > kEntryRestartGap) entryAt = now - 1 / 60.0;
         entrySeen = now;
         const DlgLook L = DL();
         float kf = static_cast<float>((now - entryAt) * 60.0) + 0.001f;
